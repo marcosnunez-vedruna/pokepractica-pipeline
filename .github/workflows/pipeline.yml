@@ -49,13 +49,17 @@ jobs:
           docker push "$ACR_LOGIN_SERVER/poke-api:${{ github.sha }}"
           docker push "$ACR_LOGIN_SERVER/pokeapi-back:1.0"
 
-      # 3. Build & Push Pokemon Frontend
+      # 2. Build & Push Pokemon Frontend
       - name: Build & Push Pokemon Frontend
         run: |
+          cd pokeAPI-front
           npm ci
           npm run build
+          cd ..
+
           FRONT_CONTEXT="$(mktemp -d)"
           trap 'rm -rf "$FRONT_CONTEXT"' EXIT
+
           cp pokeapi-deploy/front/Dockerfile "$FRONT_CONTEXT/"
           cp pokeAPI-front/package.json pokeAPI-front/package-lock.json "$FRONT_CONTEXT/"
           cp -R pokeAPI-front/dist "$FRONT_CONTEXT/dist"
@@ -64,5 +68,6 @@ jobs:
             -t "$ACR_LOGIN_SERVER/pokeapi-front:${{ github.sha }}" \
             -t "$ACR_LOGIN_SERVER/pokeapi-front:1.0" \
             "$FRONT_CONTEXT"
+
           docker push "$ACR_LOGIN_SERVER/pokeapi-front:${{ github.sha }}"
           docker push "$ACR_LOGIN_SERVER/pokeapi-front:1.0"
