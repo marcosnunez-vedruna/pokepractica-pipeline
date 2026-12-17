@@ -23,7 +23,14 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pokeAPI-front/package-lock.json
+
       - name: Log in to Azure Container Registry
         uses: azure/docker-login@v1
         with:
@@ -31,13 +38,31 @@ jobs:
           username: ${{ secrets.ACR_USERNAME }}
           password: ${{ secrets.ACR_PASSWORD }}
 
-      # ---------------------------
-      # Build & Push Microservices (Manual Step by Step)
-      # ---------------------------
-      
       # 1. Build & Push Pokemon API
       - name: Build & Push Pokemon API
         run: |
           mvn clean package -DskipTests -f pokeAPI/pom.xml
-          docker build -t $ACR_LOGIN_SERVER/poke-api:${{ github.sha }} ./pokeAPI
-          docker push $ACR_LOGIN_SERVER/poke-api:${{ github.sha }}
+          docker build \
+            -t "$ACR_LOGIN_SERVER/poke-api:${{ github.sha }}" \
+            -t "$ACR_LOGIN_SERVER/pokeapi-back:1.0" \
+            ./pokeAPI
+          docker push "$ACR_LOGIN_SERVER/poke-api:${{ github.sha }}"
+          docker push "$ACR_LOGIN_SERVER/pokeapi-back:1.0"
+
+      # 3. Build & Push Pokemon Frontend
+      - name: Build & Push Pokemon Frontend
+        run: |
+          npm ci
+          npm run build
+          FRONT_CONTEXT="$(mktemp -d)"
+          trap 'rm -rf "$FRONT_CONTEXT"' EXIT
+          cp pokeapi-deploy/front/Dockerfile "$FRONT_CONTEXT/"
+          cp pokeAPI-front/package.json pokeAPI-front/package-lock.json "$FRONT_CONTEXT/"
+          cp -R pokeAPI-front/dist "$FRONT_CONTEXT/dist"
+
+          docker build \
+            -t "$ACR_LOGIN_SERVER/pokeapi-front:${{ github.sha }}" \
+            -t "$ACR_LOGIN_SERVER/pokeapi-front:1.0" \
+            "$FRONT_CONTEXT"
+          docker push "$ACR_LOGIN_SERVER/pokeapi-front:${{ github.sha }}"
+          docker push "$ACR_LOGIN_SERVER/pokeapi-front:1.0"
